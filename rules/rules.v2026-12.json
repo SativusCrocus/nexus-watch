@@ -1,0 +1,169 @@
+{
+  "version": "2026-12",
+  "effective_date": "2026-12-01",
+  "description": "Late-2026 statutory remote-work tax nexus, payroll withholding, EU A1/Telework, and OECD Article 5 PE ruleset",
+  "annual_workdays_baseline": 240,
+  "opaque_vpn_consecutive_day_threshold": 15,
+  "reciprocity_matrix": [
+    {
+      "work_state": "US-PA",
+      "home_states": ["US-IN", "US-MD", "US-NJ", "US-OH", "US-VA", "US-WV"],
+      "exemption_form": "US-PA:REV-419",
+      "notes": "Employee files PA Form REV-419 to exempt PA wage withholding; employer withholds home-state tax."
+    },
+    {
+      "work_state": "US-NJ",
+      "home_states": ["US-PA"],
+      "exemption_form": "US-NJ:NJ-165",
+      "notes": "PA residents working in NJ file Form NJ-165 for wage withholding reciprocity."
+    },
+    {
+      "work_state": "US-IL",
+      "home_states": ["US-IA", "US-KY", "US-MI", "US-WI"],
+      "exemption_form": "US-IL:IL-W-5-NR",
+      "notes": "Border-state residents working in IL file Form IL-W-5-NR to avoid IL withholding."
+    },
+    {
+      "work_state": "US-VA",
+      "home_states": ["US-DC", "US-KY", "US-MD", "US-PA", "US-WV"],
+      "exemption_form": "US-VA:VA-4",
+      "notes": "Reciprocal state residents file VA-4 claiming nonresident withholding exemption."
+    },
+    {
+      "work_state": "US-MD",
+      "home_states": ["US-DC", "US-PA", "US-VA", "US-WV"],
+      "exemption_form": "US-MD:MW507",
+      "notes": "Reciprocal state residents file MW507 with Certificate of Nonresidence."
+    }
+  ],
+  "alabama_mutuality_qualifying_home_states": [
+    "US-AK", "US-FL", "US-NV", "US-NH", "US-SD", "US-TN", "US-TX", "US-WA", "US-WY",
+    "US-IL", "US-IN", "US-LA", "US-MT", "US-ND", "US-UT", "US-WV"
+  ],
+  "eu_eea_ch_states": [
+    "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR",
+    "HU", "IS", "IE", "IT", "LV", "LI", "LT", "LU", "MT", "NL", "NO", "PL",
+    "PT", "RO", "SK", "SI", "ES", "SE", "CH"
+  ],
+  "eu_telework_framework_signatories": [
+    "AT", "BE", "CH", "CZ", "DE", "EE", "ES", "FI", "FR", "HR", "LI", "LT",
+    "LU", "MT", "NL", "NO", "PL", "PT", "SE", "SI", "SK", "IT", "GR"
+  ],
+  "rules": [
+    {
+      "rule_id": "US_CA_DAY1_WITHHOLDING",
+      "name": "California Day-1 / $1,500 Wage Withholding & $800 Franchise Nexus",
+      "scope": "US_STATE",
+      "jurisdiction": "US-CA",
+      "window_type": "CALENDAR_YEAR",
+      "threshold_days": 1,
+      "pre_cliff_lead_days": 0,
+      "wage_threshold_usd": 1500,
+      "franchise_tax_usd": 800,
+      "retroactive": false,
+      "alert_severity_on_trigger": "DAY2_IMMEDIATE",
+      "statutory_ref": "Cal. Unemp. Ins. Code §13020; Cal. Rev. & Tax. Code §23101 & §23153",
+      "action_guidance": "California has no safe-harbor day threshold once CA-sourced wages exceed $1,500/quarter (or Day-1 presence for non-exempt wages) and remote employee presence creates $800 minimum corporate franchise tax nexus."
+    },
+    {
+      "rule_id": "US_NY_14D_CLIFF",
+      "name": "New York 14-Day Nonresident Cliff & Convenience of the Employer (COTE)",
+      "scope": "US_STATE",
+      "jurisdiction": "US-NY",
+      "window_type": "CALENDAR_YEAR",
+      "threshold_days": 14,
+      "pre_cliff_lead_days": 14,
+      "retroactive": false,
+      "cote_employer_entity_jur": "US-NY",
+      "alert_severity_on_trigger": "PRE_CLIFF_14D",
+      "statutory_ref": "NY Tax Law §671; 20 NYCRR §132.18(a) (COTE); TSB-M-12(5)I (14-day rule)",
+      "action_guidance": "Nonresident employees crossing 14 NY workdays trigger NY payroll withholding. If employer_entity_jur is US-NY, Convenience of the Employer (COTE) applies from Day 1 unless a bona fide employer-necessitated remote office exists."
+    },
+    {
+      "rule_id": "US_AL_30D_MUTUALITY_CLIFF",
+      "name": "Alabama Act 2025-334 30-Day Mobile Workforce Mutuality Cliff",
+      "scope": "US_STATE",
+      "jurisdiction": "US-AL",
+      "window_type": "CALENDAR_YEAR",
+      "threshold_days": 30,
+      "pre_cliff_lead_days": 14,
+      "requires_mutuality": true,
+      "non_mutual_threshold_days": 1,
+      "retroactive": false,
+      "alert_severity_on_trigger": "PRE_CLIFF_14D",
+      "statutory_ref": "Alabama Act 2025-334 (Mobile Workforce Income Tax Exemption, effective 2026)",
+      "action_guidance": "30-day safe harbor applies ONLY if the employee's home state provides a substantially similar nonresident exemption or imposes no individual income tax. Non-mutual home states trigger Day-1 AL withholding."
+    },
+    {
+      "rule_id": "US_IL_30D_CLIFF",
+      "name": "Illinois 30-Day Retroactive Withholding Cliff",
+      "scope": "US_STATE",
+      "jurisdiction": "US-IL",
+      "window_type": "CALENDAR_YEAR",
+      "threshold_days": 30,
+      "pre_cliff_lead_days": 14,
+      "retroactive": true,
+      "alert_severity_on_trigger": "PRE_CLIFF_14D",
+      "statutory_ref": "35 ILCS 5/304(a)(2)(B) & 5/701(a-5) (Illinois 30-Working-Day Rule)",
+      "action_guidance": "Exceeding 30 working days in Illinois triggers retroactive IL income tax withholding back to Day 1 unless a reciprocal state Form IL-W-5-NR applies."
+    },
+    {
+      "rule_id": "EU_A1_WORKATION_DAY1",
+      "name": "EU/EEA/CH Day-1 A1 Certificate of Coverage (Workation)",
+      "scope": "CROSS_BORDER_EU",
+      "jurisdiction": "EU_EEA_CH",
+      "window_type": "CALENDAR_YEAR",
+      "threshold_days": 1,
+      "pre_cliff_lead_days": 0,
+      "retroactive": false,
+      "alert_severity_on_trigger": "DAY2_IMMEDIATE",
+      "statutory_ref": "Regulation (EC) No 883/2004 Art. 12/13 (Sunset note: Regulation (EU) 2026/2359 simplifies short-term business/workation notifications effective Nov 2, 2028)",
+      "sunset_note": "Regulation (EU) 2026/2359 takes effect November 2, 2028; until then, Day-1 A1 coverage remains strictly enforceable during labor inspections.",
+      "action_guidance": "File an A1 Certificate of Coverage with the home social security institution before or immediately upon cross-border workation activity inside the EU/EEA/CH."
+    },
+    {
+      "rule_id": "EU_TELEWORK_FRAMEWORK_50PCT",
+      "name": "EU Cross-Border Telework Framework Agreement (25% A1 / 50% Shift)",
+      "scope": "CROSS_BORDER_EU_TELEWORK",
+      "jurisdiction": "EU_TELEWORK_23",
+      "window_type": "ANNUAL_WORKDAYS_PCT",
+      "threshold_days": 60,
+      "threshold_pct": 0.25,
+      "upper_threshold_pct": 0.50,
+      "pre_cliff_lead_days": 14,
+      "retroactive": false,
+      "alert_severity_on_trigger": "PRE_CLIFF_14D",
+      "statutory_ref": "EU Framework Agreement on Habitual Cross-Border Telework Art. 16(1) (23 signatory states incl. Estonia effective Feb 2026)",
+      "action_guidance": "Standard social security shifts at 25% work time in residence state; between 25% and <50% across the 23 signatory states (including Estonia as of Feb 2026), an Art. 16(1) Telework Framework A1 election preserves employer-state coverage. At >=50%, host-country social security becomes mandatory."
+    },
+    {
+      "rule_id": "OECD_ART5_HOME_OFFICE_PE",
+      "name": "OECD Article 5 Home-Office Permanent Establishment (Nov 2025 Commentary)",
+      "scope": "CROSS_BORDER_GLOBAL",
+      "jurisdiction": "GLOBAL_NON_HOME",
+      "window_type": "ANNUAL_WORKDAYS_PCT",
+      "threshold_days": 120,
+      "threshold_pct": 0.50,
+      "early_review_roles": ["COMMERCIAL_SALES", "EXEC_AGENT"],
+      "early_review_days": 15,
+      "pre_cliff_lead_days": 14,
+      "retroactive": false,
+      "alert_severity_on_trigger": "PE_EARLY_REVIEW",
+      "statutory_ref": "OECD Model Tax Convention Art. 5 (Nov 2025 Commentary Update: 50% Working-Time Threshold + Commercial Reason Test & Art. 5(5) Dependent Agent)",
+      "action_guidance": "Under the Nov 2025 OECD Commentary, working >=50% of annual working time from a foreign home office combined with a commercial reason creates Fixed Place PE risk. COMMERCIAL_SALES and EXEC_AGENT roles trigger early Dependent Agent PE review at 15+ foreign workdays."
+    },
+    {
+      "rule_id": "TREATY_183D_PRESENCE",
+      "name": "Tax Treaty 183-Day Rolling 365-Day Physical Presence Cliff",
+      "scope": "CROSS_BORDER_GLOBAL",
+      "jurisdiction": "GLOBAL_NON_HOME",
+      "window_type": "ROLLING_365D",
+      "threshold_days": 183,
+      "pre_cliff_lead_days": 14,
+      "retroactive": true,
+      "alert_severity_on_trigger": "PRE_CLIFF_14D",
+      "statutory_ref": "OECD Model Tax Convention Art. 15(2)(a) (183-Day Rolling 12-Month Physical Presence Test)",
+      "action_guidance": "Includes confirmed workdays plus interpolated weekend/holiday calendar presence. Crossing 183 days in any rolling 365-day window breaks treaty exemption and triggers host-country individual income tax and payroll shadow reporting."
+    }
+  ]
+}

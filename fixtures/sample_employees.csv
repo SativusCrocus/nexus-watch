@@ -1,0 +1,8 @@
+email,home_jur,employer_entity_jur,role_class,notice_acked_at,annual_salary_usd
+alex.nj@acme.example,US-NJ,US-DE,STANDARD,2026-01-10T14:00:00Z,180000
+maya.cote@acme.example,US-NJ,US-NY,STANDARD,2026-01-12T09:30:00Z,210000
+devon.sales@acme.example,US-NJ,US-DE,COMMERCIAL_SALES,2026-01-15T11:00:00Z,240000
+priya.al@acme.example,US-CA,US-DE,STANDARD,2026-02-01T08:00:00Z,165000
+liam.pa@acme.example,US-NJ,US-DE,STANDARD,2026-02-05T10:00:00Z,150000
+elena.eu@acme.example,DE,DE,STANDARD,2026-01-20T09:00:00Z,140000
+unacked.user@acme.example,US-NY,US-NY,STANDARD,,175000

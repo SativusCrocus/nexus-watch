@@ -1,0 +1,18 @@
+name = "nexus-watch"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[triggers]
+# Run every 6 hours to guarantee overlap well inside Cloudflare Access Free tier 24h retention
+crons = ["0 */6 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nexus-watch-prod"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+RULESET_VERSION = "2026-12"
+PUBLIC_BASE_URL = "https://nexus-watch.example.workers.dev"

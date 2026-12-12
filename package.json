@@ -1,0 +1,44 @@
+{
+  "name": "nexus-watch",
+  "version": "1.0.0",
+  "description": "Zero-IP-Persistence remote-work tax-nexus, payroll withholding, and Permanent Establishment (PE) drift monitor",
+  "type": "module",
+  "bin": {
+    "nexus-watch": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "cli": "tsx src/cli.ts",
+    "dev:worker": "wrangler dev src/worker.ts"
+  },
+  "keywords": [
+    "tax-nexus",
+    "payroll-withholding",
+    "permanent-establishment",
+    "zero-ip-persistence",
+    "privacy-by-design",
+    "cloudflare-workers",
+    "d1"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "commander": "^12.1.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250124.0",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^20.17.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.99.0"
+  }
+}
