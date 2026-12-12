@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Nexus Watch · Workforce mobility</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script defer src="model.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a class="brand" href="#overview"
+          ><svg
+            width="36"
+            height="36"
+            viewBox="0 0 36 36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3.5"
+          >
+            <path d="M4 25V11L18 3l14 8v14l-14 8zM11 23V13l14 10V13" /></svg
+          >Nexus Watch</a
+        >
+        <nav aria-label="Main">
+          <a href="#overview">Overview</a><a href="#simulator">Simulator</a
+          ><a href="#resources">Resources</a>
+        </nav>
+        <span class="tag">Sample data</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="overview">
+        <div class="bar heading">
+          <h1>Mobility overview</h1>
+          <div class="actions">
+            <button data-open="import">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 16V3m-6 6 6-6 6 6M4 15v6h16v-6" /></svg
+              >Inspect logs
+            </button>
+            <button class="primary" data-open="export">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 3v13m-6-6 6 6 6-6M4 15v6h16v-6" /></svg
+              >Export report
+            </button>
+          </div>
+        </div>
+        <div class="dashboard">
+          <article class="hero">
+            <div class="eyebrow"><i></i> Global presence</div>
+            <div class="total" id="total"></div>
+            <div class="sub">Total presence days</div>
+            <div class="metrics">
+              <div><b id="confirmed"></b>Confirmed</div>
+              <div><b id="estimated"></b>Inferred</div>
+              <div><b id="regions"></b>Destinations</div>
+            </div>
+          </article>
+          <article class="summary">
+            <div class="bar">
+              <h2>Review status</h2>
+              <span class="small">2026</span>
+            </div>
+            <div class="chart">
+              <div class="ring">
+                <svg viewBox="0 0 120 120" aria-hidden="true" id="donut"></svg>
+                <div><b id="count"></b>Records</div>
+              </div>
+              <div id="legend"></div>
+            </div>
+            <button class="link bar" id="review">
+              Review next record <span>→</span>
+            </button>
+          </article>
+        </div>
+        <article class="ledger">
+          <div class="bar filters">
+            <h2>Presence ledger</h2>
+            <div class="actions">
+              <label class="search"
+                ><svg viewBox="0 0 24 24">
+                  <circle cx="10" cy="10" r="6.5" />
+                  <path d="m15 15 6 6" /></svg
+                ><input
+                  id="search"
+                  type="search"
+                  aria-label="Search ledger"
+                  placeholder="Search records"
+              /></label>
+              <select id="filter" aria-label="Filter by status">
+                <option value="">All statuses</option>
+                <option>Pending</option>
+                <option>Confirmed</option>
+                <option>Excluded</option>
+              </select>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Employee ID</th>
+                <th>Destination</th>
+                <th>Review reason</th>
+                <th>Presence days</th>
+                <th>Status</th>
+                <th aria-label="Review"></th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p id="empty" hidden>
+            No matching records. Try another name, code or status.
+          </p>
+        </article>
+      </section>
+      <section id="simulator" hidden>
+        <div class="bar heading">
+          <h1>Drift simulator</h1>
+          <button id="reset">Reset inputs</button>
+        </div>
+        <p>
+          Explore sample rules. The estimates below are separate from the ledger
+          and require professional review.
+        </p>
+        <div class="grid">
+          <form id="sim-form" class="card form-card">
+            <div class="field-row">
+              <label for="sim-home">Home jurisdiction</label>
+              <select id="sim-home">
+                <option value="US-NJ">US-NJ (New Jersey)</option>
+                <option value="US-CA">US-CA (California)</option>
+                <option value="US-TX">US-TX (Texas)</option>
+                <option value="US-PA">US-PA (Pennsylvania)</option>
+                <option value="DE">DE (Germany)</option>
+                <option value="GB">GB (United Kingdom)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="sim-employer">Employer location</label>
+              <select id="sim-employer">
+                <option value="US-DE">US-DE (Delaware Corp)</option>
+                <option value="US-NY">US-NY (New York)</option>
+                <option value="DE">DE (German GmbH)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="sim-role">Role</label>
+              <select id="sim-role">
+                <option value="STANDARD">STANDARD (Engineering / Ops)</option>
+                <option value="COMMERCIAL_SALES">
+                  COMMERCIAL_SALES (Early PE Review)
+                </option>
+                <option value="EXEC_AGENT">
+                  EXEC_AGENT (Dependent Agent PE Review)
+                </option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="sim-dest">Destination</label>
+              <select id="sim-dest">
+                <option value="US-CA">US-CA (California)</option>
+                <option value="US-NY">US-NY (New York)</option>
+                <option value="US-AL">US-AL (Alabama)</option>
+                <option value="US-IL">US-IL (Illinois)</option>
+                <option value="US-PA">US-PA (Pennsylvania)</option>
+                <option value="ES">ES (Spain)</option>
+                <option value="EE">EE (Estonia)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="sim-days"
+                >Workdays <strong id="sim-days-val">18</strong></label
+              >
+              <input id="sim-days" type="range" min="1" max="190" value="18" />
+            </div>
+            <div class="field-row">
+              <label for="sim-salary"
+                >Annual salary (USD)
+                <strong id="sim-salary-val">$180,000</strong></label
+              >
+              <input
+                id="sim-salary"
+                type="range"
+                min="60000"
+                max="400000"
+                step="10000"
+                value="180000"
+              />
+            </div>
+          </form>
+          <article aria-live="polite">
+            <div class="bar">
+              <h2>Model findings</h2>
+              <span id="sim-badge"></span>
+            </div>
+            <div id="sim-results"></div>
+          </article>
+        </div>
+        <article>
+          <h2>How the signal changes</h2>
+          <div class="actions presets">
+            <button data-case="0">NJ → New York</button
+            ><button data-case="1">Germany → Spain</button
+            ><button data-case="2">NY employer</button>
+          </div>
+          <p id="example" aria-live="polite"></p>
+        </article>
+      </section>
+      <section id="resources" hidden>
+        <div class="heading"><h1>Resources</h1></div>
+        <article>
+          <h2>Processing workflow</h2>
+          <img
+            src="workflow.svg"
+            alt="Identity events pass through notice and signal checks to the daily ledger, then to rule evaluation, attestation and reporting."
+          />
+          <p>
+            Live lookups send addresses to IPinfo. The sample dashboard runs
+            locally and uses no external services.
+          </p>
+          <button id="copy">Copy CLI command</button>
+          <code>npm run cli -- audit --last-90d</code>
+        </article>
+        <article id="kit">
+          <h2>Privacy templates</h2>
+          <p>
+            Drafts for local counsel to adapt. Check vendor disclosures and
+            retention terms before use.
+          </p>
+          <select aria-label="Choose template" id="doc"></select>
+          <button id="download">Download Markdown</button>
+          <button id="print">Print / Save PDF</button>
+          <pre></pre>
+        </article>
+        <article>
+          <h2>Plan preview</h2>
+          <p>Illustrative monthly pricing. Billing is offline.</p>
+          <div class="actions">
+            <button data-plan="Local CLI · Free">Local CLI · Free</button
+            ><button data-plan="Growth · $199 per month">Growth · $199</button
+            ><button data-plan="Scale · $499 per month">Scale · $499</button>
+          </div>
+        </article>
+      </section>
+      <footer>
+        Interactive demo · Changes last until you reload. Sample rules require
+        tax and privacy review.
+      </footer>
+    </main>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="Close" class="close">×</button>
+      </form>
+      <div id="panel"></div>
+    </dialog>
+  </body>
+</html>

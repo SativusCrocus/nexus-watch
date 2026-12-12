@@ -25,6 +25,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check dashboard scripts
+        run: node --check web/app.js && node --check web/model.js
+
       - name: Typecheck TypeScript
         run: npm run typecheck
 
