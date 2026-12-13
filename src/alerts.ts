@@ -139,23 +139,27 @@ export async function persistAndDispatchAlerts(
 
   for (const finding of options.findings) {
     const existing = await options.db.getAlertById(finding.alert_id);
-    // Do not re-open an alert already resolved by DISPUTED_VPN or PERSONAL_LEAVE
-    if (
-      existing &&
-      (existing.attestation_status === 'DISPUTED_VPN' ||
-        existing.attestation_status === 'PERSONAL_LEAVE')
-    ) {
-      continue;
-    }
+    if (existing && existing.attestation_status !== 'OPEN') continue;
 
-    const token = signAttestationToken(options.attestationSecret, {
+    const mintToken = (issuedAt: string) => signAttestationToken(options.attestationSecret, {
       alert_id: finding.alert_id,
       emp_hash: finding.emp_hash,
       jurisdiction: finding.jurisdiction,
-      exp: nowEpoch + ttl
+      exp: Math.floor(Date.parse(issuedAt) / 1000) + ttl
     });
 
-    const record = findingToAlertAuditRecord(finding, sha256Hex(token), nowIso);
+    // Periodic reminders must not revoke a link that is still valid.
+    let issuedAt = nowIso;
+    let token = mintToken(issuedAt);
+    if (existing && Math.floor(Date.parse(existing.triggered_at) / 1000) + ttl > nowEpoch) {
+      const oldToken = mintToken(existing.triggered_at);
+      if (sha256Hex(oldToken) === existing.attestation_token_hash) {
+        issuedAt = existing.triggered_at;
+        token = oldToken;
+      }
+    }
+
+    const record = findingToAlertAuditRecord(finding, sha256Hex(token), issuedAt);
     await options.db.upsertAlert(record);
 
     const webhookPayload = buildSlackWebhookPayload(
@@ -194,71 +198,77 @@ export interface AttestationCallbackResult {
   presence_rows_updated?: number;
 }
 
-/**
- * Handles signed 1-click employee self-attestation callbacks:
- * - CONFIRM: locks alert as confirmed for payroll/CPA action
- * - PERSONAL_LEAVE: reclassifies daily_presence rows for that jurisdiction as PERSONAL_LEAVE
- * - DISPUTED_VPN: reclassifies daily_presence rows (e.g. GL.iNet home-tunnel travel router)
- *   as DISPUTED_VPN so the alert is cleared and excluded from tax counters.
- */
-export async function handleAttestationCallback(
+type AttestationCheck =
+  | { valid: false; result: AttestationCallbackResult }
+  | { valid: true; alert: AlertAuditRecord; decision: AttestationDecision; tokenHash: string };
+
+async function checkAttestation(
   db: NexusDatabase,
-  attestationSecret: string,
+  secret: string,
+  token: string,
+  action: string,
+  nowIso: string
+): Promise<AttestationCheck> {
+  if (!isValidAttestationDecision(action)) {
+    return { valid: false, result: { ok: false, status_code: 400, message: 'Invalid attestation decision.' } };
+  }
+  const payload = secret && token.length <= 2048
+    ? verifyAttestationToken(secret, token, Math.floor(Date.parse(nowIso) / 1000))
+    : null;
+  if (!payload) {
+    return { valid: false, result: { ok: false, status_code: 401, message: 'Invalid or expired attestation link.' } };
+  }
+  const alert = await db.getAlertById(payload.alert_id);
+  const tokenHash = sha256Hex(token);
+  if (!alert || alert.emp_hash !== payload.emp_hash || alert.jurisdiction !== payload.jurisdiction ||
+      alert.attestation_token_hash !== tokenHash) {
+    return { valid: false, result: { ok: false, status_code: 401, message: 'This attestation link is no longer valid.' } };
+  }
+  if (alert.attestation_status !== 'OPEN') {
+    return { valid: false, result: alreadyRecorded() };
+  }
+  return { valid: true, alert, decision: action, tokenHash };
+}
+
+function alreadyRecorded(): AttestationCallbackResult {
+  return { ok: false, status_code: 409, message: 'This attestation is closed. No changes were made.' };
+}
+
+/** Validate an attestation link without writing any records. */
+export async function previewAttestation(
+  db: NexusDatabase,
+  secret: string,
   token: string,
   action: string,
   nowIso: string = new Date().toISOString()
 ): Promise<AttestationCallbackResult> {
-  if (!isValidAttestationDecision(action)) {
-    return {
-      ok: false,
-      status_code: 400,
-      message: 'Invalid attestation action. Expected CONFIRM, PERSONAL_LEAVE, or DISPUTED_VPN.'
-    };
-  }
+  const checked = await checkAttestation(db, secret, token, action, nowIso);
+  return checked.valid
+    ? { ok: true, status_code: 200, message: 'Check your selection and submit to record it.', decision: checked.decision }
+    : checked.result;
+}
 
-  const nowEpoch = Math.floor(Date.parse(nowIso) / 1000);
-  const payload = verifyAttestationToken(attestationSecret, token, nowEpoch);
-  if (!payload) {
-    return {
-      ok: false,
-      status_code: 401,
-      message: 'Invalid or expired attestation signature.'
-    };
-  }
+/** Record an explicitly submitted decision at most once. */
+export async function handleAttestationCallback(
+  db: NexusDatabase,
+  secret: string,
+  token: string,
+  action: string,
+  nowIso: string = new Date().toISOString()
+): Promise<AttestationCallbackResult> {
+  const checked = await checkAttestation(db, secret, token, action, nowIso);
+  if (!checked.valid) return checked.result;
 
-  const alert = await db.getAlertById(payload.alert_id);
-  if (!alert || alert.emp_hash !== payload.emp_hash) {
-    return {
-      ok: false,
-      status_code: 404,
-      message: 'Alert record not found.'
-    };
-  }
-
-  await db.recordAlertAttestation(alert.alert_id, action, nowIso);
-
-  let updatedRows = 0;
-  if (action === 'DISPUTED_VPN') {
-    updatedRows = await db.updatePresenceStatusForJurisdiction(
-      alert.emp_hash,
-      alert.jurisdiction,
-      'DISPUTED_VPN'
-    );
-  } else if (action === 'PERSONAL_LEAVE') {
-    updatedRows = await db.updatePresenceStatusForJurisdiction(
-      alert.emp_hash,
-      alert.jurisdiction,
-      'PERSONAL_LEAVE'
-    );
-  }
-
+  const { alert, decision, tokenHash } = checked;
+  const committed = await db.recordAlertAttestation(alert, tokenHash, decision, nowIso);
+  if (!committed.accepted) return alreadyRecorded();
   return {
     ok: true,
     status_code: 200,
-    message: `Attestation recorded as ${action}.`,
+    message: `Attestation recorded as ${decision}.`,
     alert_id: alert.alert_id,
-    decision: action,
-    presence_rows_updated: updatedRows
+    decision,
+    presence_rows_updated: committed.updatedRows
   };
 }
 

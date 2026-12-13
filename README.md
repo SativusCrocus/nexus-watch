@@ -61,7 +61,8 @@ The [Worker configuration](wrangler.toml) schedules a run every six hours. It co
 | HTTP route | Purpose |
 | --- | --- |
 | `GET /health` | Service and ruleset metadata |
-| `GET /attest` | Signed decision link. Treat the URL as sensitive and account for automated link scanners. |
+| `GET /attest` | Read-only confirmation page for a signed link. Treat the URL as sensitive; previews never record a decision. |
+| `POST /attest` | Records the submitted decision once. Use the latest issued link; superseded or already-used links do not change records. |
 | `GET /api/export/cpa` | Bearer-authenticated export with year and format parameters |
 
 ## Data handling

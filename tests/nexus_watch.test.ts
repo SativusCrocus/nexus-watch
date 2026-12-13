@@ -1,12 +1,13 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, unlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import worker, { type WorkerEnv } from '../src/worker.js';
+import type { ExecutionContext } from '@cloudflare/workers-types';
 import { tmpdir } from 'node:os';
 import {
   FixtureIpInfoProvider,
   SqliteNexusDatabase,
   evaluateAllEmployees,
-  handleAttestationCallback,
   hashEmployeeEmail,
   loadDefaultRuleset,
   parseOktaLogEntries,
@@ -526,7 +527,7 @@ describe('nexus-watch Zero-IP-Persistence & Statutory Compliance Suite', () => {
     db.close();
   });
 
-  it('7. Signed 1-click DISPUTED_VPN attestation clears GL.iNet travel-router false positive alert', async () => {
+  it('7. An explicitly confirmed DISPUTED_VPN attestation clears GL.iNet travel-router false positive alert', async () => {
     const db = new SqliteNexusDatabase(':memory:');
     await db.initSchema();
 
@@ -573,14 +574,39 @@ describe('nexus-watch Zero-IP-Persistence & Statutory Compliance Suite', () => {
     });
     expect(dispatched).toHaveLength(1);
 
-    // Employee clicks DISPUTED_VPN link
-    const cbRes = await handleAttestationCallback(
-      db,
-      TEST_ATTEST_SECRET,
-      dispatched[0].attestation_token,
-      'DISPUTED_VPN',
-      NOW_ISO
-    );
+    // Emulate the D1 statement and transaction API with SQLite; never call a live Worker.
+    function d1Statement(sql: string, args: string[] = []) {
+      return {
+        bind: (...next: string[]) => d1Statement(sql, next),
+        first: async () => db.raw.prepare(sql).get(...args),
+        run: () => ({ meta: { changes: db.raw.prepare(sql).run(...args).changes } })
+      };
+    }
+    const d1 = {
+      prepare: d1Statement,
+      batch: async (queries: Array<ReturnType<typeof d1Statement>>) =>
+        db.raw.transaction(() => queries.map(query => query.run())).immediate()
+    } as unknown as WorkerEnv['DB'];
+    const env = { DB: d1, ATTESTATION_SECRET: TEST_ATTEST_SECRET } as WorkerEnv;
+    const ctx = {} as ExecutionContext;
+    const fresh = await persistAndDispatchAlerts({
+      db, findings: initialFindings, attestationSecret: TEST_ATTEST_SECRET,
+      publicBaseUrl: 'https://nexus-watch.example.workers.dev'
+    });
+    const issued = fresh[0].attestation_token;
+    const url = 'https://nexus-watch.example.workers.dev/attest';
+    const form = new URLSearchParams({ token: issued, action: 'DISPUTED_VPN' });
+
+    const page = await worker.fetch(new Request(`${url}?${form}`), env, ctx);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('cache-control')).toBe('no-store');
+    expect(await page.text()).toContain('method="post"');
+    expect((await db.getAlertById(fresh[0].record.alert_id))?.attestation_status).toBe('OPEN');
+
+    const request = () => new Request(url, { method: 'POST', body: form, headers: { accept: 'application/json' } });
+    const responses = await Promise.all([worker.fetch(request(), env, ctx), worker.fetch(request(), env, ctx)]);
+    expect(responses.map(response => response.status).sort()).toEqual([200, 409]);
+    const cbRes = await responses.find(response => response.ok)!.json() as { ok: boolean; presence_rows_updated: number };
     expect(cbRes.ok).toBe(true);
     expect(cbRes.presence_rows_updated).toBe(2);
 

@@ -53,12 +53,23 @@ export interface NexusDatabase {
   getAlertById(alertId: string): Promise<AlertAuditRecord | null>;
   listAlerts(status?: string): Promise<AlertAuditRecord[]>;
   recordAlertAttestation(
-    alertId: string,
+    alert: AlertAuditRecord,
+    tokenHash: string,
     decision: AttestationDecision,
     attestedAt: string
-  ): Promise<void>;
+  ): Promise<{ accepted: boolean; updatedRows: number }>;
   close?(): void;
 }
+
+
+// Both updates run in the same database transaction. The presence rows may
+// change only while this exact issued token still owns an OPEN alert.
+const OPEN_ATTESTATION = "alert_id = ? AND emp_hash = ? AND jurisdiction = ? AND attestation_token_hash = ? AND attestation_status = 'OPEN'";
+const APPLY_PRESENCE = `UPDATE daily_presence SET status = ?
+  WHERE emp_hash = ? AND (region_iso = ? OR country_iso = ?)
+  AND EXISTS (SELECT 1 FROM alerts_audit WHERE ${OPEN_ATTESTATION})`;
+const APPLY_ALERT = `UPDATE alerts_audit SET attestation_status = ?, attested_at = ?
+  WHERE ${OPEN_ATTESTATION}`;
 
 export function loadInitialMigrationSql(): string {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -243,6 +254,8 @@ export class SqliteNexusDatabase implements NexusDatabase {
           days_counted = excluded.days_counted,
           threshold_days = excluded.threshold_days,
           triggered_at = excluded.triggered_at,
+          attestation_token_hash = CASE WHEN alerts_audit.attestation_status = 'OPEN'
+            THEN excluded.attestation_token_hash ELSE alerts_audit.attestation_token_hash END,
           payload_json = excluded.payload_json
       `)
       .run(alert);
@@ -269,17 +282,19 @@ export class SqliteNexusDatabase implements NexusDatabase {
   }
 
   async recordAlertAttestation(
-    alertId: string,
+    alert: AlertAuditRecord,
+    tokenHash: string,
     decision: AttestationDecision,
     attestedAt: string
-  ): Promise<void> {
-    this.raw
-      .prepare(
-        `UPDATE alerts_audit
-         SET attestation_status = ?, attested_at = ?
-         WHERE alert_id = ?`
-      )
-      .run(decision, attestedAt, alertId);
+  ): Promise<{ accepted: boolean; updatedRows: number }> {
+    const key = [alert.alert_id, alert.emp_hash, alert.jurisdiction, tokenHash];
+    return this.raw.transaction(() => {
+      const updatedRows = decision === 'CONFIRM' ? 0 :
+        this.raw.prepare(APPLY_PRESENCE)
+          .run(decision, alert.emp_hash, alert.jurisdiction, alert.jurisdiction, ...key).changes;
+      const accepted = this.raw.prepare(APPLY_ALERT).run(decision, attestedAt, ...key).changes === 1;
+      return { accepted, updatedRows };
+    }).immediate();
   }
 
   close(): void {
@@ -472,6 +487,8 @@ export class D1NexusDatabase implements NexusDatabase {
           days_counted = excluded.days_counted,
           threshold_days = excluded.threshold_days,
           triggered_at = excluded.triggered_at,
+          attestation_token_hash = CASE WHEN alerts_audit.attestation_status = 'OPEN'
+            THEN excluded.attestation_token_hash ELSE alerts_audit.attestation_token_hash END,
           payload_json = excluded.payload_json
       `)
       .bind(
@@ -517,17 +534,22 @@ export class D1NexusDatabase implements NexusDatabase {
   }
 
   async recordAlertAttestation(
-    alertId: string,
+    alert: AlertAuditRecord,
+    tokenHash: string,
     decision: AttestationDecision,
     attestedAt: string
-  ): Promise<void> {
-    await this.d1
-      .prepare(
-        `UPDATE alerts_audit
-         SET attestation_status = ?, attested_at = ?
-         WHERE alert_id = ?`
-      )
-      .bind(decision, attestedAt, alertId)
-      .run();
+  ): Promise<{ accepted: boolean; updatedRows: number }> {
+    const key = [alert.alert_id, alert.emp_hash, alert.jurisdiction, tokenHash];
+    const queries = [];
+    if (decision !== 'CONFIRM') {
+      queries.push(this.d1.prepare(APPLY_PRESENCE)
+        .bind(decision, alert.emp_hash, alert.jurisdiction, alert.jurisdiction, ...key));
+    }
+    queries.push(this.d1.prepare(APPLY_ALERT).bind(decision, attestedAt, ...key));
+    const results = await this.d1.batch(queries);
+    return {
+      accepted: results.at(-1)?.meta?.changes === 1,
+      updatedRows: decision === 'CONFIRM' ? 0 : results[0]?.meta?.changes ?? 0
+    };
   }
 }
