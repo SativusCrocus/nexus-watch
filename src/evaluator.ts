@@ -536,7 +536,7 @@ export function evaluateSingleEmployee(
       window_type: 'CONSECUTIVE_DAYS',
       statutory_ref: 'Internal Mobility & Tax Governance Policy (Opaque Telemetry)',
       action_guidance:
-        'Employee authenticated exclusively via commercial VPN/proxy/hosting for >15 consecutive days. Send 1-click self-attestation to confirm physical work location.'
+        'Employee authenticated exclusively via commercial VPN/proxy/hosting for >15 consecutive days. Send a self-attestation link to confirm physical work location.'
     });
   }
 

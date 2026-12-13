@@ -8,7 +8,8 @@ import {
   formatCpaWorkpaperCsv,
   generateCpaWorkpaper,
   handleAttestationCallback,
-  persistAndDispatchAlerts
+  persistAndDispatchAlerts,
+  previewAttestation
 } from './alerts.js';
 import {
   pollCloudflareAccessLogs,
@@ -47,7 +48,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function renderAttestationHtml(ok: boolean, message: string, decision?: string): string {
+function renderAttestationHtml(ok: boolean, message: string, decision?: string, previewToken?: string): string {
   const badgeColor = ok ? '#0f766e' : '#b91c1c';
   return `<!doctype html>
 <html lang="en">
@@ -66,13 +67,55 @@ function renderAttestationHtml(ok: boolean, message: string, decision?: string):
 </head>
 <body>
   <main class="card">
-    <span class="badge">${ok ? escapeHtml(decision ?? 'RECORDED') : 'ERROR'}</span>
+    <span class="badge">${ok ? (previewToken ? 'PREVIEW' : escapeHtml(decision ?? 'RECORDED')) : 'ERROR'}</span>
     <h1>nexus-watch Employee Self-Attestation</h1>
     <p>${escapeHtml(message)}</p>
-    <p class="foot">Zero-IP-Persistence Guarantee: No IP address, user agent, or precise location was logged or stored during this attestation.</p>
+    ${previewToken && decision ? `<form method="post" action="/attest">
+      <input type="hidden" name="token" value="${escapeHtml(previewToken)}" />
+      <input type="hidden" name="action" value="${escapeHtml(decision)}" />
+      <button type="submit">Record decision: ${escapeHtml(decision)}</button>
+    </form>` : ''}
+    <p class="foot">Application data policy: No IP address, user agent, or precise location was logged or stored during this attestation.</p>
   </main>
 </body>
 </html>`;
+}
+
+
+const ATTESTATION_HEADERS = {
+  'Cache-Control': 'no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy':
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+};
+
+async function readAttestationForm(request: Request): Promise<URLSearchParams | null> {
+  if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !==
+      'application/x-www-form-urlencoded' || !request.body) return null;
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 8192) {
+        await reader.cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    const params = new URLSearchParams(text + decoder.decode());
+    if (params.getAll('token').length !== 1 || params.getAll('action').length !== 1) return null;
+    return params;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 export default {
@@ -158,7 +201,8 @@ export default {
   /**
    * Cloudflare Worker HTTP Handler:
    * - GET /health
-   * - GET /attest?token=...&action=CONFIRM|PERSONAL_LEAVE|DISPUTED_VPN
+   * - GET /attest?token=...&action=... (read only)
+   * - POST /attest (explicit, one-time form submission)
    * - GET /api/export/cpa?format=csv|json&year=2026 (Bearer CPA_EXPORT_API_KEY)
    */
   async fetch(
@@ -178,25 +222,41 @@ export default {
       });
     }
 
-    if (url.pathname === '/attest' && request.method === 'GET') {
-      const token = url.searchParams.get('token') ?? '';
-      const action = url.searchParams.get('action') ?? '';
-      const result = await handleAttestationCallback(
-        db,
-        env.ATTESTATION_SECRET,
-        token,
-        action
+    if (url.pathname === '/attest') {
+      if (request.method !== 'GET' && request.method !== 'POST') {
+        return new Response('Method Not Allowed', {
+          status: 405, headers: { ...ATTESTATION_HEADERS, Allow: 'GET, POST' }
+        });
+      }
+      const isPreview = request.method === 'GET';
+      const origin = request.headers.get('Origin');
+      const fetchSite = request.headers.get('Sec-Fetch-Site');
+      if (!isPreview && ((origin && origin !== url.origin) || (fetchSite && fetchSite !== 'same-origin'))) {
+        return new Response('Cross-origin submissions are not allowed.', {
+          status: 403, headers: ATTESTATION_HEADERS
+        });
+      }
+      const params = isPreview ? url.searchParams : await readAttestationForm(request);
+      if (!params) {
+        return new Response('Invalid attestation form.', { status: 400, headers: ATTESTATION_HEADERS });
+      }
+      const token = params.get('token') ?? '';
+      const action = params.get('action') ?? '';
+      const result = await (isPreview ? previewAttestation : handleAttestationCallback)(
+        db, env.ATTESTATION_SECRET, token, action
       );
 
       const wantsJson = (request.headers.get('accept') ?? '').includes('application/json');
       if (wantsJson) {
-        return Response.json(result, { status: result.status_code });
+        return Response.json({ ...result, recorded: !isPreview && result.ok }, {
+          status: result.status_code, headers: ATTESTATION_HEADERS
+        });
       }
       return new Response(
-        renderAttestationHtml(result.ok, result.message, result.decision),
+        renderAttestationHtml(result.ok, result.message, result.decision, isPreview && result.ok ? token : undefined),
         {
           status: result.status_code,
-          headers: { 'Content-Type': 'text/html; charset=utf-8' }
+          headers: { ...ATTESTATION_HEADERS, 'Content-Type': 'text/html; charset=utf-8' }
         }
       );
     }
